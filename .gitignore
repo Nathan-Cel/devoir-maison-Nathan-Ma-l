@@ -1,3 +1,8 @@
-.venv
-models/
+# Environnement Python (se recrée)
+.venv/
+__pycache__/
+.pytest_cache/
+# Produit par les scripts (se régénère)
 data/processed/
+models/
+metrics.json
