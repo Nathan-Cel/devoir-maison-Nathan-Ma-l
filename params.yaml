@@ -13,3 +13,10 @@ train:
   n_estimators: 200
   max_depth: 8
   seed: 42
+
+# Porte de qualité : run.sh s'arrête si le modèle passe sous l'un de ces seuils
+# (justification dans le README, section « Seuils de qualité »)
+evaluate:
+  seuils:
+    roc_auc: 0.80
+    f1: 0.50
