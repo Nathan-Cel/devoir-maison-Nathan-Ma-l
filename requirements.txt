@@ -1,6 +1,6 @@
 numpy==2.2.6
 pandas==2.3.3
-scikit-learn==1.7.2
+scikit-learn==1.9.1
 PyYAML==6.0.4
 fastapi==0.162.5
 pydantic==2.14.4
