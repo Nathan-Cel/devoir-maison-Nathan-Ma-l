@@ -32,9 +32,11 @@ def test_health(api):
 
 
 def test_predict(api):
-    # TODO : envoyer RELEVE à /predict (api.post(..., json=...)),
-    # vérifier le code 200 et que le risque est entre 0 et 1
-    pytest.skip("à compléter")
+    reponse = api.post("/predict", json=RELEVE)
+    assert reponse.status_code == 200
+    corps = reponse.json()
+    assert 0 <= corps["risque"] <= 1
+    assert isinstance(corps["vide_dans_1h"], bool)
 
 
 def test_refuse_une_meteo_inconnue(api):
