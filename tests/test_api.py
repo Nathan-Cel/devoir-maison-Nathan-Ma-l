@@ -40,10 +40,16 @@ def test_predict(api):
 
 
 def test_refuse_une_meteo_inconnue(api):
-    # TODO : RELEVE avec "meteo": "neige" doit être refusé avec le code 422
-    # (avec le kit de départ, l'API répond 500 : c'est un défaut à corriger dans app/main.py)
-    pytest.skip("à compléter")
+    reponse = api.post("/predict", json=RELEVE | {"meteo": "neige"})
+    assert reponse.status_code == 422
 
 
-# TODO : d'autres cas invalides (heure 25, velos_dispo négatif, champ inconnu…).
-# Astuce : @pytest.mark.parametrize évite d'écrire un test par cas.
+@pytest.mark.parametrize("champ, valeur", [
+    ("heure", 25),
+    ("velos_dispo", -1),
+    ("jour_ferie", 2),
+    ("champ_inconnu", 1),
+])
+def test_refuse_une_valeur_hors_domaine(api, champ, valeur):
+    reponse = api.post("/predict", json=RELEVE | {champ: valeur})
+    assert reponse.status_code == 422
