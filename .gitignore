@@ -5,4 +5,6 @@ __pycache__/
 # Produit par les scripts (se régénère)
 data/processed/
 models/
-metrics.json
+# metrics.json est versionné : après ./run.sh, git status propre = métriques inchangées
+# Sujet du devoir (non versionné)
+Sujet-devoir-maison-VeloCite.pdf

@@ -1,0 +1,7 @@
+# Configuration de ruff (linter Python) : lancé à chaque commit (pre-commit) et dans la CI
+line-length = 100
+target-version = "py312"
+
+[lint]
+# E/W : style PEP 8 ; F : erreurs (imports inutiles, variables non définies) ; I : ordre des imports
+select = ["E", "W", "F", "I"]
