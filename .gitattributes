@@ -1,0 +1,4 @@
+# Données brutes : octets conservés à l'identique (sinon le md5 change entre Windows et la CI)
+data/raw/*.csv -text
+# Scripts shell toujours en LF (sinon « bad interpreter » sous Linux / dans la CI)
+*.sh text eol=lf
