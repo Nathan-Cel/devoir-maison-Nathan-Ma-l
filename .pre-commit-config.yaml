@@ -1,0 +1,7 @@
+# Lance ruff avant chaque « git commit » : le commit est refusé si le code ne passe pas.
+# Installation (une fois par poste) : pip install pre-commit && pre-commit install
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
