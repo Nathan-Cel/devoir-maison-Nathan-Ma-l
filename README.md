@@ -75,17 +75,17 @@ Sous Windows, lancer `./run.sh` depuis **Git Bash** (ou WSL).
 
 ## Métriques et reproductibilité
 
-**Métriques obtenues (v1.0.0)**, identiques à chaque exécution :
+**Métriques obtenues**, identiques à chaque exécution (Python 3.12) :
 
-| | accuracy | F1 | ROC AUC |
-|---|---|---|---|
-| 1er `./run.sh` | 0.8104 | 0.5641 | 0.849 |
-| 2e `./run.sh` | 0.8104 | 0.5641 | 0.849 |
+| Version | | accuracy | F1 | ROC AUC |
+|---|---|---|---|---|
+| v1.0.0 | 1er `./run.sh` | 0.8104 | 0.5641 | 0.849 |
+| v1.0.0 | 2e `./run.sh` | 0.8104 | 0.5641 | 0.849 |
+| v1.1.0 | 1er `./run.sh` | 0.7807 | 0.5931 | 0.8617 |
+| v1.1.0 | 2e `./run.sh` | 0.7807 | 0.5931 | 0.8617 |
 
 `metrics.json` est versionné : après `./run.sh`, `git status` reste propre, ce qui prouve que les
 métriques n'ont pas bougé.
-
-Mêmes valeurs obtenues sous Linux (Python 3.10) et sous Windows (Python 3.11).
 
 ## Seuils de qualité
 
@@ -102,10 +102,8 @@ Dans `params.yaml` (`evaluate.seuils`) : **ROC AUC ≥ 0,80** et **F1 ≥ 0,50**
 
 ## Intégration continue
 
-Le workflow `.github/workflows/ci.yml` lance `./run.sh` puis `pytest` à chaque push sur `main` et à chaque
+Le workflow `.github/workflows/ci.yml` lance ruff (Lint), `./run.sh` puis `pytest` à chaque push sur `main` et à chaque
 pull request. Badge en haut de ce README ; historique dans l'onglet [Actions](https://github.com/Nathan-Cel/devoir-maison-Nathan-Ma-l/actions).
-
-<!-- TODO capture : CI verte sur main -->
 
 ## Docker
 
@@ -118,14 +116,18 @@ docker compose ps                  # STATUS doit afficher (healthy)
 docker compose down
 ```
 
-<!-- TODO : coller la sortie réelle de « docker compose ps » (healthy) -->
+```
+$ docker compose ps
+NAME                 IMAGE          COMMAND                  SERVICE   CREATED         STATUS                   PORTS
+kit-velocite-api-1   velocite:dev   "uvicorn app.main:ap…"   api       6 seconds ago   Up 6 seconds (healthy)   0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+```
 
 Une sortie de concert (mardi soir de pluie, 3 vélos restants) :
 
 ```
 $ curl -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" \
   -d '{"heure":22,"jour_semaine":"mardi","vacances_scolaires":0,"jour_ferie":0,"meteo":"pluie","temperature":9.5,"velos_dispo":3,"evenement_arena":"concert"}'
-<!-- TODO : sortie réelle -->
+{"risque":0.744,"vide_dans_1h":true}
 ```
 
 Une météo inconnue est refusée (422, et non plus 500) :
@@ -133,8 +135,18 @@ Une météo inconnue est refusée (422, et non plus 500) :
 ```
 $ curl -i -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" \
   -d '{"heure":22,"jour_semaine":"mardi","vacances_scolaires":0,"jour_ferie":0,"meteo":"neige","temperature":9.5,"velos_dispo":3,"evenement_arena":"concert"}'
-<!-- TODO : sortie réelle (HTTP/1.1 422 Unprocessable Entity ...) -->
+HTTP/1.1 422 Unprocessable Entity
+date: Sun, 06 Dec 2026 16:31:58 GMT
+server: uvicorn
+content-length: 183
+content-type: application/json
+
+{"detail":[{"type":"literal_error","loc":["body","meteo"],"msg":"Input should be 'soleil', 'nuageux' or 'pluie'","input":"neige","ctx":{"expected":"'soleil', 'nuageux' or 'pluie'"}}]}
 ```
+
+Capture (à gauche `docker compose ps` et les deux curl, à droite les journaux du service) :
+
+![docker compose ps healthy, curl concert puis « neige » refusé en 422](captures/docker.png)
 
 ## Versions
 
@@ -151,17 +163,27 @@ un peu plus basse (0.78 contre 0.81).
 **La garderiez-vous en service ?** Oui : pour VéloCité, rater une station vide à la sortie d'un concert coûte
 plus cher qu'un camion envoyé pour rien, et le modèle sur-apprend moins.
 
-Passer d'une version à l'autre (chaque image embarque son propre modèle et son `VERSION`) :
+Construire les deux images (chacune embarque son propre modèle et son `VERSION`) :
 
 ```bash
-docker run -d --name velocite -p 8000:8000 velocite:1.1.0
-curl http://127.0.0.1:8000/health          # {"status":"ok","version":"1.1.0"}
-docker rm -f velocite
-docker run -d --name velocite -p 8000:8000 velocite:1.0.0   # retour arrière
-curl http://127.0.0.1:8000/health          # {"status":"ok","version":"1.0.0"}
+git checkout v1.0.0 && ./run.sh && docker build -t velocite:1.0.0 .
+git checkout v1.1.0 && ./run.sh && docker build -t velocite:1.1.0 .
 ```
 
-<!-- TODO : coller la sortie réelle des deux curl -->
+Passer de la v1.1.0 à la v1.0.0 (retour arrière) :
+
+```
+$ docker run -d --name velocite -p 8000:8000 velocite:1.1.0
+5a56e7196b31
+$ curl http://127.0.0.1:8000/health
+{"status":"ok","version":"1.1.0"}
+$ docker rm -f velocite
+velocite
+$ docker run -d --name velocite -p 8000:8000 velocite:1.0.0
+3bf483e1af1b
+$ curl http://127.0.0.1:8000/health
+{"status":"ok","version":"1.0.0"}
+```
 
 ## Défauts trouvés
 
