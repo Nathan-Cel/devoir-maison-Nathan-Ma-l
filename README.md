@@ -105,8 +105,6 @@ Dans `params.yaml` (`evaluate.seuils`) : **ROC AUC ≥ 0,80** et **F1 ≥ 0,50**
 Le workflow `.github/workflows/ci.yml` lance ruff (Lint), `./run.sh` puis `pytest` à chaque push sur `main` et à chaque
 pull request. Badge en haut de ce README ; historique dans l'onglet [Actions](https://github.com/Nathan-Cel/devoir-maison-Nathan-Ma-l/actions).
 
-<!-- TODO capture : CI verte sur main -->
-
 ## Docker
 
 Le modèle est copié dans l'image : l'entraîner avant de construire.
@@ -145,6 +143,10 @@ content-type: application/json
 
 {"detail":[{"type":"literal_error","loc":["body","meteo"],"msg":"Input should be 'soleil', 'nuageux' or 'pluie'","input":"neige","ctx":{"expected":"'soleil', 'nuageux' or 'pluie'"}}]}
 ```
+
+Capture (à gauche `docker compose ps` et les deux curl, à droite les journaux du service) :
+
+![docker compose ps healthy, curl concert puis « neige » refusé en 422](captures/docker.png)
 
 ## Versions
 
