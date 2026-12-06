@@ -1,9 +1,10 @@
 # VéloCité : la station de vélos de l'Accor Arena sera-t-elle vide dans l'heure ?
 
-TP maison du cours MLOps (aivancity, PGE3), **en binôme**. **Version de départ** : le prototype
-d'un data scientist, qui « marche sur son PC ». À vous d'en faire un service
-reproductible, testé, intégré en continu, conteneurisé et livré en **deux versions** (consignes :
-`tp-maison-velocite.html`). À rendre le **dimanche 6 décembre 2026 à 23h59**, sur Blackboard : le **projet en ZIP** + le lien du **dépôt GitHub public**.
+[![CI](https://github.com/Nathan-Cel/devoir-maison-Nathan-Ma-l/actions/workflows/ci.yml/badge.svg)](https://github.com/Nathan-Cel/devoir-maison-Nathan-Ma-l/actions/workflows/ci.yml)
+
+TP maison MLOps (aivancity, PGE3), en binôme : **Nathan Celerier** et **Maël Razafimbelo**.
+Le prototype d'un data scientist, qui « marchait sur son PC », devenu un service versionné, reproductible,
+testé, vérifié par une CI, conteneurisé et livré en deux versions (`v1.0.0`, `v1.1.0`).
 
 ## Le cas
 
@@ -41,61 +42,150 @@ l'avance un camion de vélos.
 ## Structure
 
 ```
-data/raw/releves.csv       données (cible incluse)
-data/raw/meteo_bercy.csv   vraie météo horaire à Bercy
-params.yaml                paramètres
-src/generer_donnees.py     recrée releves.csv (déjà fait)
+data/raw/                  données brutes (releves.csv, meteo_bercy.csv) – md5 vérifié
+params.yaml                graines, hyperparamètres, empreintes md5, seuils de qualité
+run.sh                     chaîne complète : md5 -> prepare -> train -> evaluate -> porte de qualité
+src/verifier_donnees.py    contrôle md5 des données brutes
 src/prepare.py             encodage + découpage -> data/processed/
 src/train.py               entraînement -> models/model.pkl
-src/evaluate.py            évaluation -> metrics.json
-src/predict.py             prédiction sur un CSV
-app/main.py                API FastAPI (/health, /predict)
-tests/                     tests pytest (test_api.py : squelette à compléter)
+src/evaluate.py            évaluation -> metrics.json (versionné)
+src/porte_qualite.py       refuse le modèle sous les seuils
+app/main.py                API FastAPI (/health avec la version, /predict avec validation 422)
+tests/                     données, porte de qualité, API
+Dockerfile, compose.yaml   image python:3.12-slim, service avec healthcheck
+VERSION, CHANGELOG.md      version livrée et historique des versions
+.github/workflows/ci.yml   CI : ./run.sh puis pytest à chaque push et pull request
 ```
 
-## Installation (Python 3.12 conseillé)
+## Tout relancer depuis un poste neuf
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate          # Windows : .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements.txt    # versions épinglées (==)
+./run.sh                           # md5 des données -> prepare -> train -> evaluate -> porte de qualité
+pytest
 ```
 
-Sur Mac, `md5sum` n'existe pas : `md5 -r fichier` donne la même empreinte.
+`run.sh` vérifie d'abord l'empreinte md5 des données brutes (attendue dans `params.yaml`, calculée en
+Python avec `hashlib` pour marcher sous Windows, Mac, Linux et dans la CI), puis enchaîne la chaîne et
+s'arrête à la première erreur.
 
-## Utilisation (toujours depuis la racine du projet)
+Sous Windows, lancer `./run.sh` depuis **Git Bash** (ou WSL).
 
-```bash
-python src/prepare.py
-python src/train.py
-python src/evaluate.py
-python src/predict.py data/raw/releves.csv
-pytest                             # test_api.py : 2 tests « skipped » à compléter
-uvicorn app.main:app --port 8000   # puis http://127.0.0.1:8000/docs
-```
+## Métriques et reproductibilité
 
-Exemple : sortie de concert, un mardi soir de pluie, 3 vélos restants :
+**Métriques obtenues (v1.0.0)**, identiques à chaque exécution :
 
-```bash
-curl -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" \
-  -d '{"heure":22,"jour_semaine":"mardi","vacances_scolaires":0,"jour_ferie":0,"meteo":"pluie","temperature":9.5,"velos_dispo":3,"evenement_arena":"concert"}'
-```
+| | accuracy | F1 | ROC AUC |
+|---|---|---|---|
+| 1er `./run.sh` | 0.8104 | 0.5641 | 0.849 |
+| 2e `./run.sh` | 0.8104 | 0.5641 | 0.849 |
 
-## Lancer avec Docker
+`metrics.json` est versionné : après `./run.sh`, `git status` reste propre, ce qui prouve que les
+métriques n'ont pas bougé.
+
+Mêmes valeurs obtenues sous Linux (Python 3.10) et sous Windows (Python 3.11).
+
+## Seuils de qualité
+
+Dans `params.yaml` (`evaluate.seuils`) : **ROC AUC ≥ 0,80** et **F1 ≥ 0,50**. `run.sh` s'arrête
+(code 1, « MODÈLE REFUSÉ ») si le modèle passe sous l'un d'eux.
+
+- **ROC AUC 0,80** : un modèle au hasard fait 0,5. 0,80 garantit que le modèle classe bien les heures
+  à risque avant les autres, tout en laissant une marge sous la v1.0.0 (0,849) pour qu'un simple
+  réglage ne bloque pas la livraison.
+- **F1 0,50** : la station est vide dans l'heure dans environ 20 % des relevés. Prédire « vide » à
+  chaque fois donne un F1 de 0,33 : sous 0,50, le modèle n'apporte pas assez par rapport à « envoyer
+  un camion à chaque fois ». On regarde le F1 et pas l'accuracy, qui serait de 80 % en prédisant
+  toujours « pas vide ».
+
+## Intégration continue
+
+Le workflow `.github/workflows/ci.yml` lance `./run.sh` puis `pytest` à chaque push sur `main` et à chaque
+pull request. Badge en haut de ce README ; historique dans l'onglet [Actions](https://github.com/Nathan-Cel/devoir-maison-Nathan-Ma-l/actions).
+
+<!-- TODO capture : CI verte sur main -->
+
+## Docker
 
 Le modèle est copié dans l'image : l'entraîner avant de construire.
 
 ```bash
-./run.sh                           # entraîne et crée models/model.pkl
+./run.sh                           # crée models/model.pkl
 docker compose up -d --build       # construit l'image et lance le service
-docker compose down                # arrêter le service
+docker compose ps                  # STATUS doit afficher (healthy)
+docker compose down
 ```
 
-```
-$ curl http://127.0.0.1:8000/health
-{"status":"ok","version":"1.0.0"}
+<!-- TODO : coller la sortie réelle de « docker compose ps » (healthy) -->
 
+Une sortie de concert (mardi soir de pluie, 3 vélos restants) :
+
+```
 $ curl -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" \
   -d '{"heure":22,"jour_semaine":"mardi","vacances_scolaires":0,"jour_ferie":0,"meteo":"pluie","temperature":9.5,"velos_dispo":3,"evenement_arena":"concert"}'
-{"risque":0.733,"vide_dans_1h":true}
+<!-- TODO : sortie réelle -->
 ```
+
+Une météo inconnue est refusée (422, et non plus 500) :
+
+```
+$ curl -i -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" \
+  -d '{"heure":22,"jour_semaine":"mardi","vacances_scolaires":0,"jour_ferie":0,"meteo":"neige","temperature":9.5,"velos_dispo":3,"evenement_arena":"concert"}'
+<!-- TODO : sortie réelle (HTTP/1.1 422 Unprocessable Entity ...) -->
+```
+
+## Versions
+
+Historique détaillé et métriques avant / après : [CHANGELOG.md](CHANGELOG.md).
+
+| Version | Changement | F1 | ROC AUC | Image |
+|---|---|---|---|---|
+| `v1.0.0` | projet corrigé (étapes 1 à 6) | 0.5641 | 0.849 | `velocite:1.0.0` |
+| `v1.1.0` | `max_depth` 8 → 5 | 0.5931 | 0.8617 | `velocite:1.1.0` |
+
+**La v1.1.0 est-elle meilleure ?** Oui sur les métriques retenues : F1 et ROC AUC progressent, et elle repère
+43 stations vides sur 54 au lieu de 33, au prix de plus de fausses alertes (48 contre 30) et d'une accuracy
+un peu plus basse (0.78 contre 0.81).
+**La garderiez-vous en service ?** Oui : pour VéloCité, rater une station vide à la sortie d'un concert coûte
+plus cher qu'un camion envoyé pour rien, et le modèle sur-apprend moins.
+
+Passer d'une version à l'autre (chaque image embarque son propre modèle et son `VERSION`) :
+
+```bash
+docker run -d --name velocite -p 8000:8000 velocite:1.1.0
+curl http://127.0.0.1:8000/health          # {"status":"ok","version":"1.1.0"}
+docker rm -f velocite
+docker run -d --name velocite -p 8000:8000 velocite:1.0.0   # retour arrière
+curl http://127.0.0.1:8000/health          # {"status":"ok","version":"1.0.0"}
+```
+
+<!-- TODO : coller la sortie réelle des deux curl -->
+
+## Défauts trouvés
+
+| Défaut | Cause | Correction |
+|---|---|---|
+| Métriques différentes à chaque lancement (1) | `train_test_split` sans `random_state` : le découpage change | Graine `prepare.seed` lue dans `params.yaml` |
+| Métriques différentes à chaque lancement (2) | `RandomForestClassifier` sans `random_state` | Graine `train.seed` lue dans `params.yaml` |
+| Les graines de `params.yaml` n'étaient lues par aucun script | Paramètres déclarés mais ignorés | Lus par `prepare.py` et `train.py` |
+| Installation différente dans six mois | `requirements.txt` sans versions | Versions épinglées (`==`) |
+| Données modifiables sans le voir | Aucune empreinte | md5 dans `params.yaml`, vérifié par `src/verifier_donnees.py` et un test |
+| md5 différent entre Windows et la CI | Git convertit les fins de ligne (CRLF/LF) des CSV | `.gitattributes` : `data/raw/*.csv -text` |
+| On peut livrer un modèle moins bon sans s'en rendre compte | Aucune porte de qualité | Seuils dans `params.yaml`, `run.sh` s'arrête en dessous, test `test_le_modele_livre_passe_la_porte` |
+| `git status` modifié après `./run.sh` sous Windows | `metrics.json` écrit en CRLF (mode texte Windows) | `open(..., newline="\n")` dans `evaluate.py` |
+| Pas de chaîne unique | Scripts lancés à la main | `run.sh` |
+| `"meteo": "neige"` → erreur 500 | `KeyError` dans l'encodage : aucune validation des entrées | Validation Pydantic (`Literal`) → 422 |
+| `"heure": 25` accepté | Aucune borne | `Field(ge=0, le=23)` (idem `velos_dispo` 0–35) → 422 |
+| `/health` ne donne pas la version | — | `/health` renvoie le contenu de `VERSION` |
+| Découpage aléatoire sur des relevés horaires | Des heures voisines se retrouvent dans train et test : l'évaluation est un peu optimiste | Conservé (consigne), signalé ; un découpage temporel serait plus honnête |
+
+## Bonus
+
+- **ruff + pre-commit** : `ruff.toml` + `.pre-commit-config.yaml`. ruff vérifie le style et les erreurs
+  (imports inutiles, variables non définies) à chaque `git commit` ; l'étape « Lint » de la CI fait la
+  même vérification pour tout le monde. Installation : `pip install pre-commit && pre-commit install`.
+- **Dependabot** : `.github/dependabot.yml`. Chaque semaine, Dependabot ouvre une pull request quand une
+  dépendance de `requirements.txt` ou une action GitHub a une nouvelle version ; la CI la teste avant
+  fusion, donc on met à jour sans casser la reproductibilité.
